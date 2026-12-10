@@ -1,0 +1,63 @@
+# Checks for src/heymiro: Python 3.8 unit tests, byte-compile, tab
+# indentation (MDK style), shell scripts, the local AI services, and a
+# secret scan so API keys never reach the repository again.
+
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    container: python:3.8-slim
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install test dependencies
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends ffmpeg
+          pip install --quiet numpy==1.24.4 pyyaml requests "openai>=1.55.3,<2" pvporcupine==3.0.4 pvcobra==2.0.4
+      - name: Byte-compile and check indentation
+        working-directory: src/heymiro
+        run: |
+          python -m compileall -q core tools tests
+          python -m tabnanny core tools tests
+      - name: Unit tests
+        working-directory: src/heymiro
+        run: python -m unittest discover -s tests -v
+
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -x docker/*.sh docker/*.bash docker/local-ai/*.bash src/heymiro/run.sh src/heymiro/tools/*.bash
+
+  local-ai:
+    # the local AI services: compose file valid, speech service builds and
+    # its server module compiles (models are not downloaded in CI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space (torch CUDA wheels)
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          large-packages: false
+      - run: docker volume create heymiro-models && docker compose -f docker/local-ai/compose.yaml config -q
+      - run: python3 -m py_compile docker/local-ai/speech/server.py
+      - run: docker build -t heymiro-speech:ci docker/local-ai/speech
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2 \
+            git /repo --config /repo/.gitleaks.toml --redact --exit-code 1 -v

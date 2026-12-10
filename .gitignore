@@ -1,0 +1,29 @@
+# --- secrets: never commit keys --------------------------------------------
+# keep your real secrets in ~/.config/heymiro/secrets.env (see README)
+*.env
+!*.env.example
+# pinned model revisions (no secrets)
+!docker/local-ai/models.env
+**/api_key/
+api_key*.txt
+**/heymiro.local.yaml
+
+# --- runtime artefacts ---------------------------------------------------------
+__pycache__/
+*.pyc
+*.pt
+*.onnx
+**/recordings/
+**/logs/
+*.log
+# ultralytics output
+**/runs/
+
+# --- docker build inputs ------------------------------------------------------
+docker/mdk/*.tgz
+docker/mdk/*.tar.gz
+
+# --- editors ------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
